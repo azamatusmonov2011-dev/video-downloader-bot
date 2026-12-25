@@ -1,0 +1,16 @@
+services:
+  - type: worker
+    name: youtube-telegram-bot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: MAX_UPLOAD_MB
+        value: "49"
+      - key: CONCURRENT_FRAGMENTS
+        value: "8"
+      - key: DOWNLOAD_TIMEOUT_MS
+        value: "720000"
