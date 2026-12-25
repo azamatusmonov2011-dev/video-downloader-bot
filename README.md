@@ -21,6 +21,7 @@ A Telegram bot with Russian-language user messages that immediately displays a q
 - Telegram bot token from [@BotFather](https://t.me/BotFather)
 
 The included Dockerfile installs `yt-dlp` and `ffmpeg` automatically. You do not need to install them manually when deploying with Docker on Render.
+The Docker image also installs Deno, which is used by current yt-dlp YouTube extraction.
 
 ## Run locally (Windows)
 

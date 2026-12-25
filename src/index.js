@@ -5,6 +5,7 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 if (!BOT_TOKEN) {
@@ -39,6 +40,16 @@ const FFMPEG_PATH = process.env.FFMPEG_PATH || resolveLocalExecutable('ffmpeg', 
   path.join(localAppData, 'Microsoft', 'WinGet', 'Packages', 'Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe', 'ffmpeg-9.1-full_build', 'bin', 'ffmpeg.exe'),
 ]);
 const FFMPEG_DIR = path.dirname(FFMPEG_PATH);
+
+const ytDlpVersion = spawnSync(YT_DLP_PATH, ['--version'], { encoding: 'utf8' });
+if (ytDlpVersion.error) {
+  throw new Error(`yt-dlp не найден или не запускается: ${ytDlpVersion.error.message}`);
+}
+const ffmpegVersion = spawnSync(FFMPEG_PATH, ['-version'], { encoding: 'utf8' });
+if (ffmpegVersion.error) {
+  throw new Error(`FFmpeg не найден или не запускается: ${ffmpegVersion.error.message}`);
+}
+console.log(`✅ yt-dlp ${ytDlpVersion.stdout.trim()}; FFmpeg доступен`);
 
 const QUALITY_LABELS = {
   '144': '144p',
@@ -111,7 +122,11 @@ function clearPending(key) {
 
 function runYtDlp(args, { key, capture = false, timeoutMs = DOWNLOAD_TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(YT_DLP_PATH, args, {
+    const cookiesFile = process.env.YTDLP_COOKIES_FILE;
+    const finalArgs = cookiesFile && existsSync(cookiesFile)
+      ? ['--cookies', cookiesFile, ...args]
+      : args;
+    const child = spawn(YT_DLP_PATH, finalArgs, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
@@ -275,7 +290,9 @@ bot.action('preview', async (ctx) => {
   await ctx.answerCbQuery('Получаю информацию о видео…');
   try {
     const raw = await runYtDlp([
-      '--no-warnings', '--no-playlist', '--skip-download', '--dump-single-json', item.url,
+      '--no-warnings', '--no-playlist', '--extractor-retries', '3',
+      '--extractor-args', 'youtube:player_client=android,web_embedded,web',
+      '--skip-download', '--dump-single-json', item.url,
     ], { capture: true, timeoutMs: 60_000 });
     const info = JSON.parse(raw);
     const duration = Number.isFinite(info.duration)
@@ -333,6 +350,8 @@ bot.action(/^quality:(144|240|360|480|720|1080|mp3)$/, async (ctx) => {
     const common = [
       '--no-warnings', '--no-playlist', '--newline',
       '--socket-timeout', '30', '--retries', '3', '--fragment-retries', '3',
+      '--extractor-retries', '3', '--geo-bypass',
+      '--extractor-args', 'youtube:player_client=android,web_embedded,web',
       '--concurrent-fragments', String(CONCURRENT_FRAGMENTS),
       '--max-filesize', `${MAX_UPLOAD_MB}M`,
       '-o', output,
